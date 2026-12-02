@@ -104,4 +104,21 @@ void main() {
       expect(delayedDays, greaterThanOrEqualTo(normalDays));
     });
   });
+
+  group('ThemeController & AppColors', () {
+    test('toggle switches between dark and light palettes', () async {
+      ThemeController.isDarkNotifier.value = true;
+      final darkBg = AppColors.bg;
+      final darkText = AppColors.textBright;
+
+      await ThemeController.toggle();
+      expect(ThemeController.isDark, isFalse);
+      expect(AppColors.bg, isNot(equals(darkBg)));
+      expect(AppColors.textBright, isNot(equals(darkText)));
+
+      await ThemeController.toggle();
+      expect(ThemeController.isDark, isTrue);
+      expect(AppColors.bg, equals(darkBg));
+    });
+  });
 }

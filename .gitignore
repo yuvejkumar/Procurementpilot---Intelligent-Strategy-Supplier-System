@@ -62,3 +62,6 @@ procurement_risk_model.joblib
 .cursor/
 .gemini/
 openspec/
+docs/
+~$*
+ISP_Project_Report_ProcurementPilot.docx

@@ -8,29 +8,70 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'firebase_options.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+const String githubRepoUrl = 'https://github.com/yuvejkumar/Procurementpilot---Intelligent-Strategy-Supplier-System';
+
+Future<void> _openGithubRepo(BuildContext context) async {
+  final uri = Uri.parse(githubRepoUrl);
+  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: const Text('Could not open GitHub link'), backgroundColor: AppColors.card),
+    );
+  }
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ThemeController.load();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const ProcureAIApp());
 }
 
 // ============================================================
-// COLORS
+// THEME CONTROLLER & COLORS
 // ============================================================
+class ThemeController {
+  static const String _prefKey = 'is_dark_mode';
+  static final ValueNotifier<bool> isDarkNotifier = ValueNotifier<bool>(true);
+
+  static bool get isDark => isDarkNotifier.value;
+
+  static Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      isDarkNotifier.value = prefs.getBool(_prefKey) ?? true;
+    } catch (_) {
+      isDarkNotifier.value = true;
+    }
+  }
+
+  static Future<void> toggle() async {
+    final next = !isDarkNotifier.value;
+    isDarkNotifier.value = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefKey, next);
+    } catch (_) {}
+  }
+}
+
 class AppColors {
-  static const Color bg = Color(0xFF0A0E1A);
-  static const Color surface = Color(0xFF141B2D);
-  static const Color card = Color(0xFF1A2238);
-  static const Color primary = Color(0xFF00FF9C);
-  static const Color secondary = Color(0xFF00D4FF);
-  static const Color danger = Color(0xFFFF3B6B);
-  static const Color warning = Color(0xFFFFB800);
-  static const Color textDim = Color(0xFF8892B0);
-  static const Color textBright = Color(0xFFCCD6F6);
+  static bool get isDark => ThemeController.isDark;
+  static Color get bg => isDark ? const Color(0xFF0A0E1A) : const Color(0xFFF4F7FB);
+  static Color get surface => isDark ? const Color(0xFF141B2D) : const Color(0xFFFFFFFF);
+  static Color get card => isDark ? const Color(0xFF1A2238) : const Color(0xFFFFFFFF);
+  static Color get primary => isDark ? const Color(0xFF00FF9C) : const Color(0xFF00875A);
+  static Color get onPrimary => isDark ? Colors.black : Colors.white;
+  static Color get secondary => isDark ? const Color(0xFF00D4FF) : const Color(0xFF0284C7);
+  static Color get danger => isDark ? const Color(0xFFFF3B6B) : const Color(0xFFD92D5A);
+  static Color get warning => isDark ? const Color(0xFFFFB800) : const Color(0xFFD97706);
+  static Color get textDim => isDark ? const Color(0xFF8892B0) : const Color(0xFF5A657D);
+  static Color get textBright => isDark ? const Color(0xFFCCD6F6) : const Color(0xFF0F172A);
 }
 
 // ============================================================
@@ -559,7 +600,9 @@ Write 4-6 plain business sentences:
 No JSON, no markdown, no new percentages.
 ''';
 
-    final response = await model.generateContent([Content.text(prompt)]);
+    final response = await model
+        .generateContent([Content.text(prompt)])
+        .timeout(const Duration(seconds: 20));
     return response.text?.trim() ??
         'Balanced allocation is recommended as the deterministic tradeoff between cost and risk.';
   }
@@ -700,60 +743,87 @@ class ProcureAIApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ProcurementPilot AI',
-      debugShowCheckedModeBanner: false,
-      theme: _buildTheme(),
-      home: StreamBuilder<User?>(
-        stream: AuthService.authState,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const _SplashScreen(text: 'Checking authentication...');
-          }
-          if (snapshot.hasData && snapshot.data != null) {
-            return const MainShell();
-          }
-          return const LoginScreen();
-        },
-      ),
+    return ValueListenableBuilder<bool>(
+      valueListenable: ThemeController.isDarkNotifier,
+      builder: (context, isDark, _) {
+        return MaterialApp(
+          title: 'ProcurementPilot AI',
+          debugShowCheckedModeBanner: false,
+          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
+          home: StreamBuilder<User?>(
+            stream: AuthService.authState,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const _SplashScreen(text: 'Checking authentication...');
+              }
+              if (snapshot.hasData && snapshot.data != null) {
+                return const MainShell();
+              }
+              return const LoginScreen();
+            },
+          ),
+        );
+      },
     );
   }
 
-  ThemeData _buildTheme() {
+  ThemeData _buildTheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFF0A0E1A) : const Color(0xFFF4F7FB);
+    final surface = dark ? const Color(0xFF141B2D) : const Color(0xFFFFFFFF);
+    final card = dark ? const Color(0xFF1A2238) : const Color(0xFFFFFFFF);
+    final primary = dark ? const Color(0xFF00FF9C) : const Color(0xFF00875A);
+    final secondary = dark ? const Color(0xFF00D4FF) : const Color(0xFF0284C7);
+    final textDim = dark ? const Color(0xFF8892B0) : const Color(0xFF5A657D);
+    final textBright = dark ? const Color(0xFFCCD6F6) : const Color(0xFF0F172A);
+
     return ThemeData(
-      brightness: Brightness.dark,
+      brightness: brightness,
       useMaterial3: true,
-      scaffoldBackgroundColor: AppColors.bg,
-      cardColor: AppColors.card,
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.primary,
-        secondary: AppColors.secondary,
-        surface: AppColors.surface,
+      scaffoldBackgroundColor: bg,
+      cardColor: card,
+      appBarTheme: AppBarTheme(
+        backgroundColor: surface,
+        foregroundColor: textBright,
+        elevation: 0,
+      ),
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: primary,
+        onPrimary: dark ? Colors.black : Colors.white,
+        secondary: secondary,
+        onSecondary: dark ? Colors.black : Colors.white,
+        error: dark ? const Color(0xFFFF3B6B) : const Color(0xFFD92D5A),
+        onError: Colors.white,
+        surface: surface,
+        onSurface: textBright,
       ),
       cardTheme: CardThemeData(
-        color: AppColors.card,
+        color: card,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: AppColors.textDim.withOpacity(0.15)),
+          side: BorderSide(color: textDim.withOpacity(0.18)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: AppColors.textDim.withOpacity(0.3)),
+          borderSide: BorderSide(color: textDim.withOpacity(0.3)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: AppColors.textDim.withOpacity(0.3)),
+          borderSide: BorderSide(color: textDim.withOpacity(0.3)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary),
+          borderSide: BorderSide(color: primary),
         ),
-        labelStyle: const TextStyle(color: AppColors.textDim),
+        labelStyle: TextStyle(color: textDim),
       ),
     );
   }
@@ -764,20 +834,24 @@ class _SplashScreen extends StatelessWidget {
   const _SplashScreen({this.text = 'Loading...'});
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.psychology, color: AppColors.primary, size: 64),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.asset('assets/app_icon.png', width: 76, height: 76, fit: BoxFit.cover),
+            ),
             const SizedBox(height: 20),
-            const Text('ProcurementPilot',
+            Text('ProcurementPilot',
                 style: TextStyle(color: AppColors.textBright, fontSize: 24, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(text, style: const TextStyle(color: AppColors.textDim)),
+            Text(text, style: TextStyle(color: AppColors.textDim)),
             const SizedBox(height: 30),
-            const CircularProgressIndicator(color: AppColors.primary),
+            CircularProgressIndicator(color: AppColors.primary),
           ],
         ),
       ),
@@ -816,6 +890,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -825,16 +900,19 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(22),
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.primary.withOpacity(0.4), width: 2),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: AppColors.primary.withOpacity(0.45), width: 2),
+                    boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.18), blurRadius: 20)],
                   ),
-                  child: const Icon(Icons.psychology, color: AppColors.primary, size: 56),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset('assets/app_icon.png', width: 88, height: 88, fit: BoxFit.cover),
+                  ),
                 ),
                 const SizedBox(height: 28),
-                const Text('ProcurementPilot',
+                Text('ProcurementPilot',
                     style: TextStyle(color: AppColors.textBright, fontSize: 28, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Container(
@@ -844,11 +922,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: AppColors.primary.withOpacity(0.4)),
                   ),
-                  child: const Text('RF ENGINE + GEMINI EXPLAINER',
+                  child: Text('RF ENGINE',
                       style: TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.1)),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Deterministic ML allocations\nGemini only explains the fixed plan.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.textDim, fontSize: 14, height: 1.5),
@@ -861,25 +939,45 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: Colors.black87,
+                      side: BorderSide(color: AppColors.textDim.withOpacity(0.25)),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: isLoading ? null : _handleGoogleSignIn,
                     child: isLoading
                         ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
-                        : const Row(
+                        : Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.g_mobiledata, size: 28, color: Colors.red),
-                              SizedBox(width: 8),
-                              Text('Continue with Google', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                              Image.asset('assets/google_logo.png', width: 22, height: 22),
+                              const SizedBox(width: 12),
+                              const Text('Continue with Google', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                             ],
                           ),
                   ),
                 ),
                 if (errorMsg != null) ...[
                   const SizedBox(height: 20),
-                  Text(errorMsg!, style: const TextStyle(color: AppColors.danger, fontSize: 12), textAlign: TextAlign.center),
+                  Text(errorMsg!, style: TextStyle(color: AppColors.danger, fontSize: 12), textAlign: TextAlign.center),
                 ],
+                const SizedBox(height: 36),
+                TextButton(
+                  onPressed: () => _openGithubRepo(context),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.code_rounded, size: 16, color: AppColors.textDim),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          githubRepoUrl,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: AppColors.textDim, fontSize: 12, decoration: TextDecoration.underline),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -949,6 +1047,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     if (isLoading) return const _SplashScreen(text: 'Loading suppliers + RF engine...');
     final user = AuthService.currentUser;
 
@@ -956,30 +1055,17 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.psychology, color: AppColors.primary, size: 20),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/app_icon.png', width: 32, height: 32, fit: BoxFit.cover),
             ),
             const SizedBox(width: 10),
-            const Text('ProcurementPilot', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.primary.withOpacity(0.4)),
-              ),
-              child: const Text('RF + GEMINI',
-                  style: TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
-            ),
+            Text('ProcurementPilot',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textBright)),
           ],
         ),
         actions: [
@@ -990,12 +1076,16 @@ class _MainShellState extends State<MainShell> {
               backgroundImage: user?.photoURL != null ? NetworkImage(user!.photoURL!) : null,
               child: user?.photoURL == null
                   ? Text((user?.displayName ?? 'U')[0].toUpperCase(),
-                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
+                      style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
                   : null,
             ),
             color: AppColors.card,
             onSelected: (v) async {
-              if (v == 'signout') await AuthService.signOut();
+              if (v == 'theme') {
+                await ThemeController.toggle();
+              } else if (v == 'signout') {
+                await AuthService.signOut();
+              }
             },
             itemBuilder: (_) => [
               PopupMenuItem(
@@ -1004,18 +1094,35 @@ class _MainShellState extends State<MainShell> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(user?.displayName ?? 'User',
-                        style: const TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold)),
-                    Text(user?.email ?? '', style: const TextStyle(color: AppColors.textDim, fontSize: 12)),
+                        style: TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold)),
+                    Text(user?.email ?? '', style: TextStyle(color: AppColors.textDim, fontSize: 12)),
                   ],
                 ),
               ),
               const PopupMenuDivider(),
-              const PopupMenuItem(
+              PopupMenuItem(
+                value: 'theme',
+                child: Row(
+                  children: [
+                    Icon(
+                      ThemeController.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                      color: AppColors.primary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      ThemeController.isDark ? 'Light Mode' : 'Dark Mode',
+                      style: TextStyle(color: AppColors.textBright),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
                 value: 'signout',
                 child: Row(
                   children: [
                     Icon(Icons.logout, color: AppColors.danger, size: 18),
-                    SizedBox(width: 10),
+                    const SizedBox(width: 10),
                     Text('Sign Out', style: TextStyle(color: AppColors.danger)),
                   ],
                 ),
@@ -1033,7 +1140,6 @@ class _MainShellState extends State<MainShell> {
             lastAI: lastAI,
             lastBaseline: lastBaseline,
             lastBundle: lastBundle,
-            history: history,
           ),
           AgentScreen(
             suppliers: suppliers,
@@ -1075,6 +1181,7 @@ class GlowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Container(
       padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1112,7 +1219,6 @@ class DashboardScreen extends StatelessWidget {
   final AIStrategyResult? lastAI;
   final AIStrategyResult? lastBaseline;
   final StrategyBundle? lastBundle;
-  final List<HistoryEvent> history;
 
   const DashboardScreen({
     super.key,
@@ -1120,7 +1226,6 @@ class DashboardScreen extends StatelessWidget {
     this.lastAI,
     this.lastBaseline,
     this.lastBundle,
-    required this.history,
   });
 
   @override
@@ -1137,10 +1242,10 @@ class DashboardScreen extends StatelessWidget {
       children: [
         Text(
           'Welcome, ${AuthService.currentUser?.displayName?.split(' ').first ?? 'User'} 👋',
-          style: const TextStyle(color: AppColors.textBright, fontSize: 20, fontWeight: FontWeight.bold),
+          style: TextStyle(color: AppColors.textBright, fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
-        const Text('RF deterministic engine + Gemini explanation layer',
+        Text('RF deterministic engine + Gemini explanation layer',
             style: TextStyle(color: AppColors.textDim, fontSize: 13)),
         const SizedBox(height: 20),
         Row(children: [
@@ -1166,13 +1271,13 @@ class DashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Supplier ML Risk Distribution',
+              Text('Supplier ML Risk Distribution',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textBright)),
               const SizedBox(height: 16),
               SizedBox(
                 height: 180,
                 child: suppliers.isEmpty
-                    ? const Center(child: Text('No data', style: TextStyle(color: AppColors.textDim)))
+                    ? Center(child: Text('No data', style: TextStyle(color: AppColors.textDim)))
                     : BarChart(
                         BarChartData(
                           maxY: 100,
@@ -1190,7 +1295,7 @@ class DashboardScreen extends StatelessWidget {
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 6),
                                     child: Text(suppliers[v.toInt()].name.split(' ').first,
-                                        style: const TextStyle(fontSize: 9, color: AppColors.textDim)),
+                                        style: TextStyle(fontSize: 9, color: AppColors.textDim)),
                                   );
                                 },
                               ),
@@ -1215,19 +1320,25 @@ class DashboardScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        GlowCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Recent Agent Activity',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textBright)),
-              const SizedBox(height: 12),
-              if (history.isEmpty)
-                const Text('No activity yet', style: TextStyle(color: AppColors.textDim))
-              else
-                ...history.take(5).map(_historyMini),
-            ],
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton(
+            onPressed: () => _openGithubRepo(context),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.code_rounded, size: 16, color: AppColors.textDim),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    githubRepoUrl,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.textDim, fontSize: 12, decoration: TextDecoration.underline),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -1244,7 +1355,7 @@ class DashboardScreen extends StatelessWidget {
           Row(children: [
             Icon(icon, color: color, size: 18),
             const SizedBox(width: 6),
-            Expanded(child: Text(label, style: const TextStyle(color: AppColors.textDim, fontSize: 12))),
+            Expanded(child: Text(label, style: TextStyle(color: AppColors.textDim, fontSize: 12))),
           ]),
           const SizedBox(height: 8),
           Text(value, style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.bold)),
@@ -1263,24 +1374,24 @@ class DashboardScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.compare_arrows, color: AppColors.primary),
+            Icon(Icons.compare_arrows, color: AppColors.primary),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Text('RF Balanced vs Baseline',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textBright)),
             ),
             Text('${savePct.toStringAsFixed(1)}%',
-                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
           ]),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(child: _mini('Baseline', '₹${fmt(lastBaseline!.totalCost)}', 'Risk ${lastBaseline!.totalRiskScore}%', AppColors.textDim)),
-            const Icon(Icons.arrow_forward, color: AppColors.primary),
+            Icon(Icons.arrow_forward, color: AppColors.primary),
             Expanded(child: _mini('RF Balanced', '₹${fmt(lastAI!.totalCost)}', 'Risk ${lastAI!.totalRiskScore}%', AppColors.primary)),
           ]),
           const SizedBox(height: 10),
           Text('Risk change: ${riskDiff >= 0 ? '-' : '+'}${riskDiff.abs()} pts  •  Engine fixed % splits',
-              style: const TextStyle(color: AppColors.textDim, fontSize: 12)),
+              style: TextStyle(color: AppColors.textDim, fontSize: 12)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -1288,7 +1399,7 @@ class DashboardScreen extends StatelessWidget {
                 .map((a) => Chip(
                       label: Text('${a.supplierName.split(' ').first} ${a.percentage.toStringAsFixed(0)}%'),
                       backgroundColor: AppColors.primary.withOpacity(0.12),
-                      labelStyle: const TextStyle(color: AppColors.primary, fontSize: 12),
+                      labelStyle: TextStyle(color: AppColors.primary, fontSize: 12),
                     ))
                 .toList(),
           ),
@@ -1299,9 +1410,9 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _mini(String l, String v, String s, Color c) => Column(
         children: [
-          Text(l, style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
+          Text(l, style: TextStyle(color: AppColors.textDim, fontSize: 11)),
           Text(v, style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.bold)),
-          Text(s, style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
+          Text(s, style: TextStyle(color: AppColors.textDim, fontSize: 11)),
         ],
       );
 
@@ -1315,8 +1426,8 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 Text(t, style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
-                Text('₹${fmt(s.totalCost)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('Risk ${s.totalRiskScore}%', style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
+                Text('₹${fmt(s.totalCost)}', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textBright)),
+                Text('Risk ${s.totalRiskScore}%', style: TextStyle(color: AppColors.textDim, fontSize: 11)),
               ],
             ),
           ),
@@ -1332,52 +1443,17 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _emptyCard() => GlowCard(
         borderColor: AppColors.secondary,
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Ready to plan procurement?',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textBright)),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Text('Open AI Agent → RF engine computes % splits → Gemini explains.',
                 style: TextStyle(color: AppColors.textDim, fontSize: 13)),
           ],
         ),
       );
-
-  Widget _historyMini(HistoryEvent h) {
-    Color c = AppColors.textDim;
-    IconData icon = Icons.info;
-    if (h.type == 'ai') {
-      c = AppColors.primary;
-      icon = Icons.psychology;
-    } else if (h.type == 'disruption') {
-      c = AppColors.danger;
-      icon = Icons.warning_amber;
-    } else if (h.type == 'manual') {
-      c = AppColors.secondary;
-      icon = Icons.edit;
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, color: c, size: 16),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(h.title, style: const TextStyle(color: AppColors.textBright, fontSize: 13, fontWeight: FontWeight.w500)),
-                if (h.subtitle != null)
-                  Text(h.subtitle!, style: const TextStyle(color: AppColors.textDim, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          ),
-          Text(DateFormat('HH:mm').format(h.time), style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
-        ],
-      ),
-    );
-  }
 }
 
 // ============================================================
@@ -1406,7 +1482,9 @@ class _AgentScreenState extends State<AgentScreen> {
   late TextEditingController notesCtrl;
   String priority = 'balanced';
   bool isThinking = false;
+  bool isExplaining = false;
   String thinkingText = '';
+  String? geminiError;
   AIStrategyResult? aiResult;
   AIStrategyResult? baselineResult;
   StrategyBundle? bundle;
@@ -1421,49 +1499,45 @@ class _AgentScreenState extends State<AgentScreen> {
         text: 'Need 300 units urgently for production. Remaining can arrive later. Prefer diversified suppliers.');
   }
 
-  Future<void> _generate() async {
-    if (widget.suppliers.isEmpty) {
-      _snack('Add suppliers first');
-      return;
-    }
-
+  void _syncRequestFromInputs() {
     widget.request.quantity = int.tryParse(qtyCtrl.text) ?? 1000;
     widget.request.maxDays = int.tryParse(daysCtrl.text) ?? 7;
     widget.request.maxBudget = double.tryParse(budgetCtrl.text) ?? 200000;
     widget.request.priority = priority;
     widget.request.notes = notesCtrl.text;
+  }
+
+  Future<void> _persistInBackground(Future<void> Function() action) async {
+    try {
+      await action().timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('Background Firestore sync skipped: $e');
+    }
+  }
+
+  Future<void> _runRfEngine() async {
+    if (widget.suppliers.isEmpty) {
+      _snack('Add suppliers first');
+      return;
+    }
+
+    _syncRequestFromInputs();
 
     setState(() {
       isThinking = true;
+      isExplaining = false;
+      geminiError = null;
       aiResult = null;
       baselineResult = null;
       bundle = null;
-      thinkingText = 'Running Random Forest risk models...';
+      thinkingText = 'Running offline Random Forest engine...';
     });
 
-    await Future.delayed(const Duration(milliseconds: 500));
-    setState(() => thinkingText = 'Deterministic allocation engine computing % splits...');
-
     try {
-      // 1) DETERMINISTIC RF ENGINE (numbers / %)
       final b = RandomForestMLBackend.generateAll(widget.suppliers, widget.request);
+      final recommended = b.balanced;
 
-      setState(() => thinkingText = 'Gemini explaining fixed strategy (no decisions)...');
-
-      // 2) LLM EXPLAINS ONLY
-      final explanation = await GeminiService.explainStrategy(req: widget.request, bundle: b);
-
-      final recommended = AIStrategyResult(
-        title: b.balanced.title,
-        reasoning: explanation,
-        totalCost: b.balanced.totalCost,
-        totalRiskScore: b.balanced.totalRiskScore,
-        estimatedDays: b.balanced.estimatedDays,
-        allocations: b.balanced.allocations,
-        insights: b.balanced.insights,
-        warnings: b.balanced.warnings,
-      );
-
+      if (!mounted) return;
       setState(() {
         bundle = b;
         aiResult = recommended;
@@ -1477,30 +1551,87 @@ class _AgentScreenState extends State<AgentScreen> {
           .map((a) => '${a.supplierName.split(' ').first} ${a.percentage.toStringAsFixed(0)}%')
           .join(', ');
 
-      await FirestoreService.addHistory(HistoryEvent(
-        id: '',
-        title: '📐 RF Strategy + Gemini Explain',
-        subtitle: '${widget.request.quantity} u • ₹${fmt(recommended.totalCost)} • $splitText',
-        type: 'ai',
-      ));
+      _persistInBackground(() => FirestoreService.addHistory(HistoryEvent(
+            id: '',
+            title: '📐 RF Strategy Generated',
+            subtitle: '${widget.request.quantity} u • ₹${fmt(recommended.totalCost)} • $splitText',
+            type: 'ai',
+          )));
 
-      await FirestoreService.saveStrategy({
-        'title': recommended.title,
-        'totalCost': recommended.totalCost,
-        'risk': recommended.totalRiskScore,
-        'quantity': widget.request.quantity,
-        'reasoning': recommended.reasoning,
-        'splits': recommended.allocations
-            .map((a) => {
-                  'supplier': a.supplierName,
-                  'pct': a.percentage,
-                  'qty': a.quantity,
-                })
-            .toList(),
-      });
+      _persistInBackground(() => FirestoreService.saveStrategy({
+            'title': recommended.title,
+            'totalCost': recommended.totalCost,
+            'risk': recommended.totalRiskScore,
+            'quantity': widget.request.quantity,
+            'reasoning': recommended.reasoning,
+            'splits': recommended.allocations
+                .map((a) => {
+                      'supplier': a.supplierName,
+                      'pct': a.percentage,
+                      'qty': a.quantity,
+                    })
+                .toList(),
+          }));
     } catch (e) {
+      if (!mounted) return;
       setState(() => isThinking = false);
-      _snack('Error: $e');
+      _snack('RF Engine error: $e');
+    }
+  }
+
+  Future<void> _explainWithGemini() async {
+    final currentBundle = bundle;
+    final currentAi = aiResult;
+    final currentBase = baselineResult;
+    if (currentBundle == null || currentAi == null || currentBase == null || isExplaining) {
+      return;
+    }
+
+    _syncRequestFromInputs();
+
+    setState(() {
+      isExplaining = true;
+      geminiError = null;
+    });
+
+    try {
+      final explanation = await GeminiService.explainStrategy(
+        req: widget.request,
+        bundle: currentBundle,
+      );
+
+      final updated = AIStrategyResult(
+        title: currentAi.title,
+        reasoning: explanation,
+        totalCost: currentAi.totalCost,
+        totalRiskScore: currentAi.totalRiskScore,
+        estimatedDays: currentAi.estimatedDays,
+        allocations: currentAi.allocations,
+        insights: currentAi.insights,
+        warnings: currentAi.warnings,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        aiResult = updated;
+        isExplaining = false;
+      });
+
+      widget.onStrategyGenerated(updated, currentBase, currentBundle);
+
+      _persistInBackground(() => FirestoreService.addHistory(HistoryEvent(
+            id: '',
+            title: '✨ Gemini Strategy Explanation',
+            subtitle: '${widget.request.quantity} u • ₹${fmt(updated.totalCost)}',
+            type: 'ai',
+          )));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isExplaining = false;
+        geminiError = e.toString();
+      });
+      _snack('Gemini error: $e');
     }
   }
 
@@ -1517,10 +1648,10 @@ class _AgentScreenState extends State<AgentScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
-            child: const Icon(Icons.psychology, color: AppColors.primary),
+            child: Icon(Icons.psychology, color: AppColors.primary),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1535,7 +1666,7 @@ class _AgentScreenState extends State<AgentScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('PROCUREMENT REQUEST',
+              Text('PROCUREMENT REQUEST',
                   style: TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
               const SizedBox(height: 14),
               Row(children: [
@@ -1546,7 +1677,7 @@ class _AgentScreenState extends State<AgentScreen> {
               const SizedBox(height: 12),
               _input('Max Budget (₹)', budgetCtrl, Icons.currency_rupee),
               const SizedBox(height: 14),
-              const Text('Priority', style: TextStyle(color: AppColors.textDim, fontSize: 12)),
+              Text('Priority', style: TextStyle(color: AppColors.textDim, fontSize: 12)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, children: [
                 _chip('balanced', 'Balanced', Icons.balance),
@@ -1558,8 +1689,8 @@ class _AgentScreenState extends State<AgentScreen> {
               TextField(
                 controller: notesCtrl,
                 maxLines: 3,
-                style: const TextStyle(color: AppColors.textBright),
-                decoration: const InputDecoration(
+                style: TextStyle(color: AppColors.textBright),
+                decoration: InputDecoration(
                   labelText: 'Business notes (for Gemini explanation context)',
                   prefixIcon: Icon(Icons.edit_note, color: AppColors.textDim),
                 ),
@@ -1571,15 +1702,15 @@ class _AgentScreenState extends State<AgentScreen> {
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.black,
+                    foregroundColor: AppColors.onPrimary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: isThinking ? null : _generate,
+                  onPressed: isThinking ? null : _runRfEngine,
                   icon: isThinking
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                      : const Icon(Icons.auto_awesome),
+                      ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: AppColors.onPrimary, strokeWidth: 2))
+                      : const Icon(Icons.calculate),
                   label: Text(
-                    isThinking ? thinkingText : 'RUN RF ENGINE + GEMINI EXPLAIN',
+                    isThinking ? thinkingText : 'RUN RF ENGINE',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -1597,7 +1728,7 @@ class _AgentScreenState extends State<AgentScreen> {
     return TextField(
       controller: c,
       keyboardType: TextInputType.number,
-      style: const TextStyle(color: AppColors.textBright),
+      style: TextStyle(color: AppColors.textBright),
       decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: AppColors.textDim, size: 20)),
     );
   }
@@ -1636,15 +1767,15 @@ class _AgentScreenState extends State<AgentScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                const Icon(Icons.verified, color: AppColors.primary),
+                Icon(Icons.verified, color: AppColors.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(ai.title,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
                 ),
               ]),
               const SizedBox(height: 6),
-              const Text('Allocations: Deterministic RF Engine  •  Narrative: Gemini',
+              Text('Allocations: Deterministic RF Engine  •  Narrative: Gemini',
                   style: TextStyle(color: AppColors.textDim, fontSize: 11)),
               const SizedBox(height: 14),
               Row(children: [
@@ -1653,17 +1784,17 @@ class _AgentScreenState extends State<AgentScreen> {
                 Expanded(child: _metric('Risk', '${ai.totalRiskScore}%', riskColor(ai.totalRiskScore / 100))),
               ]),
               const SizedBox(height: 16),
-              const Divider(color: AppColors.textDim),
+              Divider(color: AppColors.textDim),
               const SizedBox(height: 12),
-              const Text('ORDER ALLOCATION % SPLIT',
+              Text('ORDER ALLOCATION % SPLIT',
                   style: TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
               const SizedBox(height: 10),
               ...ai.allocations.map(_allocTile),
               const SizedBox(height: 16),
-              const Text('GEMINI EXPLANATION (non-decision)',
+              Text('GEMINI EXPLANATION (non-decision)',
                   style: TextStyle(color: AppColors.secondary, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
               const SizedBox(height: 8),
-              Text(ai.reasoning, style: const TextStyle(color: AppColors.textBright, height: 1.5)),
+              _geminiExplanationSection(ai),
               if (ai.insights.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 ...ai.insights.map((i) => _bullet(i, Icons.lightbulb, AppColors.secondary)),
@@ -1680,7 +1811,7 @@ class _AgentScreenState extends State<AgentScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('ALL 3 DETERMINISTIC STRATEGIES',
+              Text('ALL 3 DETERMINISTIC STRATEGIES',
                   style: TextStyle(color: AppColors.textDim, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
               const SizedBox(height: 12),
               _strategyMiniCard(b.cheapest, AppColors.warning),
@@ -1713,6 +1844,75 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
+  Widget _geminiExplanationSection(AIStrategyResult ai) {
+    if (isExplaining) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.secondary.withOpacity(0.35)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(color: AppColors.secondary, strokeWidth: 2),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Asking Gemini to explain the fixed RF strategy...',
+                style: TextStyle(color: AppColors.textDim, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (ai.reasoning.isNotEmpty) ...[
+          Text(ai.reasoning, style: TextStyle(color: AppColors.textBright, height: 1.5)),
+          const SizedBox(height: 10),
+        ] else
+          Text(
+            'RF allocations are ready offline. Tap below to request a Gemini explanation.',
+            style: TextStyle(color: AppColors.textDim, fontSize: 13),
+          ),
+        if (geminiError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Gemini error: $geminiError',
+            style: TextStyle(color: AppColors.danger, fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.secondary,
+              side: BorderSide(color: AppColors.secondary.withOpacity(0.6)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: _explainWithGemini,
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: Text(
+              ai.reasoning.isEmpty ? 'EXPLAIN WITH GEMINI' : 'REGENERATE GEMINI EXPLANATION',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _strategyMiniCard(AIStrategyResult s, Color c) {
     return Container(
       width: double.infinity,
@@ -1728,11 +1928,11 @@ class _AgentScreenState extends State<AgentScreen> {
           Text(s.title, style: TextStyle(color: c, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text('₹${fmt(s.totalCost)}  •  Risk ${s.totalRiskScore}%  •  ${s.estimatedDays}d',
-              style: const TextStyle(color: AppColors.textDim, fontSize: 12)),
+              style: TextStyle(color: AppColors.textDim, fontSize: 12)),
           const SizedBox(height: 6),
           Text(
             s.allocations.map((a) => '${a.supplierName.split(' ').first} ${a.percentage.toStringAsFixed(0)}%').join('  |  '),
-            style: const TextStyle(color: AppColors.textBright, fontSize: 12),
+            style: TextStyle(color: AppColors.textBright, fontSize: 12),
           ),
         ],
       ),
@@ -1740,7 +1940,7 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   Widget _metric(String l, String v, Color c) => Column(children: [
-        Text(l, style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
+        Text(l, style: TextStyle(color: AppColors.textDim, fontSize: 11)),
         const SizedBox(height: 4),
         Text(v, style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.bold)),
       ]);
@@ -1760,27 +1960,27 @@ class _AgentScreenState extends State<AgentScreen> {
           Row(children: [
             Expanded(
               child: Text(a.supplierName,
-                  style: const TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold, fontSize: 14)),
+                  style: TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold, fontSize: 14)),
             ),
             Container(
               margin: const EdgeInsets.only(right: 6),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(6)),
               child: Text('${a.percentage.toStringAsFixed(0)}% SHARE',
-                  style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: AppColors.onPrimary, fontSize: 11, fontWeight: FontWeight.bold)),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: AppColors.secondary.withOpacity(0.15), borderRadius: BorderRadius.circular(6)),
               child: Text('${a.deliveryDays}d',
-                  style: const TextStyle(color: AppColors.secondary, fontSize: 11, fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: AppColors.secondary, fontSize: 11, fontWeight: FontWeight.bold)),
             ),
           ]),
           const SizedBox(height: 6),
           Text('${fmt(a.quantity)} units  •  ₹${fmt(a.cost)}',
-              style: const TextStyle(color: AppColors.textBright, fontSize: 13)),
+              style: TextStyle(color: AppColors.textBright, fontSize: 13)),
           const SizedBox(height: 4),
-          Text(a.rationale, style: const TextStyle(color: AppColors.textDim, fontSize: 12, fontStyle: FontStyle.italic)),
+          Text(a.rationale, style: TextStyle(color: AppColors.textDim, fontSize: 12, fontStyle: FontStyle.italic)),
         ],
       ),
     );
@@ -1791,7 +1991,7 @@ class _AgentScreenState extends State<AgentScreen> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(i, color: c, size: 14),
           const SizedBox(width: 8),
-          Expanded(child: Text(t, style: const TextStyle(color: AppColors.textBright, fontSize: 13))),
+          Expanded(child: Text(t, style: TextStyle(color: AppColors.textBright, fontSize: 13))),
         ]),
       );
 }
@@ -1819,7 +2019,7 @@ class SuppliersScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showEditor(context),
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.onPrimary,
         icon: const Icon(Icons.add),
         label: const Text('Add Supplier', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
@@ -1827,13 +2027,13 @@ class SuppliersScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           Row(children: [
-            const Icon(Icons.factory, color: AppColors.primary),
+            Icon(Icons.factory, color: AppColors.primary),
             const SizedBox(width: 8),
-            const Text('Supplier Database',
+            Text('Supplier Database',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
             const Spacer(),
             Text('${suppliers.length} ACTIVE',
-                style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
           ]),
           const SizedBox(height: 16),
           ...suppliers.map((s) => _card(context, s)),
@@ -1865,8 +2065,8 @@ class SuppliersScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.name, style: const TextStyle(color: AppColors.textBright, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text('${s.location}  •  ${s.category}', style: const TextStyle(color: AppColors.textDim, fontSize: 12)),
+                  Text(s.name, style: TextStyle(color: AppColors.textBright, fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text('${s.location}  •  ${s.category}', style: TextStyle(color: AppColors.textDim, fontSize: 12)),
                 ]),
               ),
               Column(children: [
@@ -1921,8 +2121,8 @@ class SuppliersScreen extends StatelessWidget {
 
   Widget _ms(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(color: AppColors.textDim, fontSize: 11)),
-          Text(v, style: const TextStyle(color: AppColors.textBright, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(l, style: TextStyle(color: AppColors.textDim, fontSize: 11)),
+          Text(v, style: TextStyle(color: AppColors.textBright, fontSize: 13, fontWeight: FontWeight.w600)),
         ]),
       );
 }
@@ -1998,9 +2198,9 @@ class _SupplierEditorSheetState extends State<SupplierEditorSheet> {
       maxChildSize: 0.95,
       expand: false,
       builder: (_, controller) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: ListView(
           controller: controller,
@@ -2037,7 +2237,7 @@ class _SupplierEditorSheetState extends State<SupplierEditorSheet> {
             _sl('Capacity Risk', capRisk, (v) => setState(() => capRisk = v), risk: true),
             const SizedBox(height: 16),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.black),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: AppColors.onPrimary),
               onPressed: _save,
               child: const Text('SAVE TO DATABASE', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -2051,7 +2251,7 @@ class _SupplierEditorSheetState extends State<SupplierEditorSheet> {
     final c = risk ? riskColor(v) : AppColors.primary;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Text(l, style: const TextStyle(color: AppColors.textBright, fontSize: 13)),
+        Text(l, style: TextStyle(color: AppColors.textBright, fontSize: 13)),
         const Spacer(),
         Text('${(v * 100).toStringAsFixed(0)}%', style: TextStyle(color: c, fontWeight: FontWeight.bold)),
       ]),
@@ -2072,9 +2272,9 @@ class RiskMatrixScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('ML Risk Matrix', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
+        Text('ML Risk Matrix', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
         const SizedBox(height: 8),
-        const Text('Scores from Random-Forest-style deterministic model', style: TextStyle(color: AppColors.textDim, fontSize: 13)),
+        Text('Scores from Random-Forest-style deterministic model', style: TextStyle(color: AppColors.textDim, fontSize: 13)),
         const SizedBox(height: 16),
         ...suppliers.map((s) {
           final ml = RandomForestMLBackend.predictOverallRisk(s);
@@ -2083,7 +2283,7 @@ class RiskMatrixScreen extends StatelessWidget {
             child: GlowCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textBright))),
+                  Expanded(child: Text(s.name, style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textBright))),
                   Text('ML ${ml.toStringAsFixed(0)}/100', style: TextStyle(color: riskColor(ml / 100), fontWeight: FontWeight.bold)),
                 ]),
                 const SizedBox(height: 12),
@@ -2104,7 +2304,7 @@ class RiskMatrixScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Text(l, style: const TextStyle(color: AppColors.textBright, fontSize: 12)),
+            Text(l, style: TextStyle(color: AppColors.textBright, fontSize: 12)),
             const Spacer(),
             Text('${(v * 100).toInt()}%', style: TextStyle(color: riskColor(v), fontSize: 11, fontWeight: FontWeight.bold)),
           ]),
@@ -2186,16 +2386,16 @@ class _SimulatorScreenState extends State<SimulatorScreen> {
   @override
   Widget build(BuildContext context) {
     if (widget.suppliers.isEmpty) {
-      return const Center(child: Text('No suppliers', style: TextStyle(color: AppColors.textDim)));
+      return Center(child: Text('No suppliers', style: TextStyle(color: AppColors.textDim)));
     }
     targetId ??= widget.suppliers.first.id;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Disruption Simulator', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
+        Text('Disruption Simulator', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textBright)),
         const SizedBox(height: 8),
-        const Text('Inject live Firestore changes → RF engine re-plans on next run', style: TextStyle(color: AppColors.textDim)),
+        Text('Inject live Firestore changes → RF engine re-plans on next run', style: TextStyle(color: AppColors.textDim)),
         const SizedBox(height: 20),
         GlowCard(
           borderColor: AppColors.danger,
@@ -2222,7 +2422,7 @@ class _SimulatorScreenState extends State<SimulatorScreen> {
               }).toList(),
             ),
             const SizedBox(height: 12),
-            Text('Magnitude: ${magnitude.toInt()}%', style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
+            Text('Magnitude: ${magnitude.toInt()}%', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
             Slider(value: magnitude, min: 10, max: 80, divisions: 14, activeColor: AppColors.danger, onChanged: (v) => setState(() => magnitude = v)),
             SizedBox(
               width: double.infinity,
@@ -2230,7 +2430,7 @@ class _SimulatorScreenState extends State<SimulatorScreen> {
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: applied ? AppColors.primary : AppColors.danger,
-                  foregroundColor: Colors.black,
+                  foregroundColor: applied ? AppColors.onPrimary : Colors.white,
                 ),
                 onPressed: _apply,
                 icon: Icon(applied ? Icons.check : Icons.warning),
@@ -2254,7 +2454,7 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (history.isEmpty) {
-      return const Center(child: Text('No activity yet', style: TextStyle(color: AppColors.textDim)));
+      return Center(child: Text('No activity yet', style: TextStyle(color: AppColors.textDim)));
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -2283,8 +2483,8 @@ class HistoryScreen extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(h.title, style: const TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold)),
-                  if (h.subtitle != null) Text(h.subtitle!, style: const TextStyle(color: AppColors.textDim, fontSize: 12)),
+                  Text(h.title, style: TextStyle(color: AppColors.textBright, fontWeight: FontWeight.bold)),
+                  if (h.subtitle != null) Text(h.subtitle!, style: TextStyle(color: AppColors.textDim, fontSize: 12)),
                   const SizedBox(height: 4),
                   Text(DateFormat('MMM d, HH:mm:ss').format(h.time),
                       style: TextStyle(color: c, fontSize: 10, fontWeight: FontWeight.bold)),
