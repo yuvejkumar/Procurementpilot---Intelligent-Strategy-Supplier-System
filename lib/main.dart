@@ -25,6 +25,32 @@ Future<void> _openGithubRepo(BuildContext context) async {
   }
 }
 
+Widget _githubFooterButton(BuildContext context) {
+  return Center(
+    child: Tooltip(
+      message: 'View on GitHub',
+      child: InkWell(
+        onTap: () => _openGithubRepo(context),
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.textDim.withOpacity(0.25)),
+          ),
+          child: Image.asset(
+            'assets/github_logo.png',
+            width: 24,
+            height: 24,
+            color: AppColors.textBright,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.load();
@@ -960,24 +986,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Text(errorMsg!, style: TextStyle(color: AppColors.danger, fontSize: 12), textAlign: TextAlign.center),
                 ],
                 const SizedBox(height: 36),
-                TextButton(
-                  onPressed: () => _openGithubRepo(context),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.code_rounded, size: 16, color: AppColors.textDim),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          githubRepoUrl,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.textDim, fontSize: 12, decoration: TextDecoration.underline),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _githubFooterButton(context),
               ],
             ),
           ),
@@ -1320,27 +1329,9 @@ class DashboardScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Center(
-          child: TextButton(
-            onPressed: () => _openGithubRepo(context),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.code_rounded, size: 16, color: AppColors.textDim),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    githubRepoUrl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.textDim, fontSize: 12, decoration: TextDecoration.underline),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const SizedBox(height: 20),
+        _githubFooterButton(context),
+        const SizedBox(height: 8),
       ],
     );
   }
