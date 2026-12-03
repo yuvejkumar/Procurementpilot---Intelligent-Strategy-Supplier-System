@@ -121,4 +121,38 @@ void main() {
       expect(AppColors.bg, equals(darkBg));
     });
   });
+
+  group('GeminiService Helpers', () {
+    test('formatError summarizes 503 high demand errors cleanly', () {
+      final msg = GeminiService.formatError(
+        'GenerativeAIException: Server Error [503]: {"error":{"code":503,"status":"UNAVAILABLE"}}',
+      );
+      expect(msg, contains('high demand (503)'));
+    });
+
+    test('offlineFallbackExplanation narrates deterministic RF numbers', () {
+      final s = Supplier(
+        id: 's1',
+        name: 'FastExpress Ltd',
+        category: 'Electronics',
+        price: 100,
+        deliveryDays: 2,
+        capacity: 5000,
+        minOrder: 100,
+        reliability: 0.96,
+        qualityScore: 0.94,
+        priceRisk: 0.1,
+        deliveryRisk: 0.1,
+        qualityRisk: 0.1,
+        capacityRisk: 0.1,
+        currentStock: 2000,
+        location: 'Mumbai, IN',
+      );
+      final req = ProcurementRequest(quantity: 1000, maxDays: 5, maxBudget: 200000);
+      final bundle = RandomForestMLBackend.generateAll([s], req);
+      final text = GeminiService.offlineFallbackExplanation(bundle);
+      expect(text, contains('FastExpress Ltd'));
+      expect(text, contains('Balanced'));
+    });
+  });
 }

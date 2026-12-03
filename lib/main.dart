@@ -575,23 +575,56 @@ class RandomForestMLBackend {
 // GEMINI = EXPLAINER ONLY
 // ============================================================
 class GeminiService {
+  static const List<String> modelCandidates = [
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-3.6-flash',
+    'gemini-3.8-flash',
+    'gemini-flash-lite-latest',
+  ];
+
+  static String offlineFallbackExplanation(StrategyBundle bundle) {
+    final b = bundle.balanced;
+    final splits = b.allocations
+        .map((a) => '${a.supplierName} ${a.percentage.toStringAsFixed(0)}%')
+        .join(', ');
+    return 'The RF deterministic engine recommends Balanced because it diversifies '
+        'order as $splits, keeping cost at ₹${b.totalCost.toStringAsFixed(0)} and risk at '
+        '${b.totalRiskScore}/100 versus cheapest risk ${bundle.cheapest.totalRiskScore}/100 '
+        'and safest cost ₹${bundle.safest.totalCost.toStringAsFixed(0)}. Gemini is only narrating fixed engine output.';
+  }
+
+  static String formatError(Object error) {
+    final msg = error.toString();
+    if (msg.contains('503') || msg.contains('UNAVAILABLE') || msg.contains('high demand')) {
+      return 'Gemini servers are temporarily experiencing high demand (503).';
+    }
+    if (msg.contains('429') || msg.contains('RESOURCE_EXHAUSTED')) {
+      return 'Gemini API rate limit reached (429). Please try again shortly.';
+    }
+    if (msg.contains('TimeoutException')) {
+      return 'Gemini request timed out. Check your internet connection.';
+    }
+    return msg;
+  }
+
+  static bool _isRetryable(Object error) {
+    final msg = error.toString();
+    return msg.contains('503') ||
+        msg.contains('429') ||
+        msg.contains('404') ||
+        msg.contains('UNAVAILABLE') ||
+        msg.contains('high demand') ||
+        msg.contains('TimeoutException');
+  }
+
   static Future<String> explainStrategy({
     required ProcurementRequest req,
     required StrategyBundle bundle,
   }) async {
     if (geminiApiKey.isEmpty) {
-      // Offline fallback explanation (still deterministic numbers)
-      final b = bundle.balanced;
-      final splits = b.allocations
-          .map((a) => '${a.supplierName} ${a.percentage.toStringAsFixed(0)}%')
-          .join(', ');
-      return 'The RF deterministic engine recommends Balanced because it diversifies '
-          'order as $splits, keeping cost at ₹${b.totalCost.toStringAsFixed(0)} and risk at '
-          '${b.totalRiskScore}/100 versus cheapest risk ${bundle.cheapest.totalRiskScore}/100 '
-          'and safest cost ₹${bundle.safest.totalCost.toStringAsFixed(0)}. Gemini is only narrating fixed engine output.';
+      return offlineFallbackExplanation(bundle);
     }
-
-    final model = GenerativeModel(model: 'gemini-3.6-flash', apiKey: geminiApiKey);
 
     String fmt(AIStrategyResult s) => s.allocations
         .map((a) =>
@@ -626,11 +659,23 @@ Write 4-6 plain business sentences:
 No JSON, no markdown, no new percentages.
 ''';
 
-    final response = await model
-        .generateContent([Content.text(prompt)])
-        .timeout(const Duration(seconds: 20));
-    return response.text?.trim() ??
-        'Balanced allocation is recommended as the deterministic tradeoff between cost and risk.';
+    Object? lastError;
+    for (final modelId in modelCandidates) {
+      try {
+        final model = GenerativeModel(model: modelId, apiKey: geminiApiKey);
+        final response = await model
+            .generateContent([Content.text(prompt)])
+            .timeout(const Duration(seconds: 12));
+        final text = response.text?.trim();
+        if (text != null && text.isNotEmpty) return text;
+      } catch (e) {
+        lastError = e;
+        debugPrint('Gemini model $modelId failed: $e');
+        if (!_isRetryable(e)) rethrow;
+      }
+    }
+
+    throw Exception(formatError(lastError ?? 'Gemini unavailable'));
   }
 }
 
@@ -1618,11 +1663,25 @@ class _AgentScreenState extends State<AgentScreen> {
           )));
     } catch (e) {
       if (!mounted) return;
+      final friendly = GeminiService.formatError(e).replaceFirst('Exception: ', '');
+      final fallback = currentAi.reasoning.isNotEmpty
+          ? currentAi.reasoning
+          : GeminiService.offlineFallbackExplanation(currentBundle);
       setState(() {
         isExplaining = false;
-        geminiError = e.toString();
+        geminiError = '$friendly Showing offline deterministic summary.';
+        aiResult = AIStrategyResult(
+          title: currentAi.title,
+          reasoning: fallback,
+          totalCost: currentAi.totalCost,
+          totalRiskScore: currentAi.totalRiskScore,
+          estimatedDays: currentAi.estimatedDays,
+          allocations: currentAi.allocations,
+          insights: currentAi.insights,
+          warnings: currentAi.warnings,
+        );
       });
-      _snack('Gemini error: $e');
+      _snack(friendly);
     }
   }
 
@@ -1878,8 +1937,8 @@ class _AgentScreenState extends State<AgentScreen> {
         if (geminiError != null) ...[
           const SizedBox(height: 8),
           Text(
-            'Gemini error: $geminiError',
-            style: TextStyle(color: AppColors.danger, fontSize: 12),
+            geminiError!,
+            style: TextStyle(color: AppColors.warning, fontSize: 12),
           ),
         ],
         const SizedBox(height: 10),
